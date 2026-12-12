@@ -190,11 +190,13 @@ let LIVE=null;
 const XY={'Centraal Station':[52.3791,4.9003],'Nieuwmarkt':[52.3724,4.9009],'Waterlooplein':[52.3668,4.9023],'Weesperplein':[52.3627,4.9078],'Wibautstraat':[52.3566,4.9097],'Amstel':[52.3466,4.9177],'Spaklerweg':[52.3381,4.9179],'Van der Madeweg':[52.3298,4.9303],'Duivendrecht':[52.3310,4.9370],'Strandvliet':[52.3189,4.9393],'Bijlmer ArenA':[52.3123,4.9470],'Bullewijk':[52.3035,4.9475],'Holendrecht':[52.2918,4.9570],'Reigersbos':[52.2870,4.9690],'Gein':[52.3000,4.9890],'Venserpolder':[52.3275,4.9453],'Diemen Zuid':[52.3248,4.9605],'Verrijn Stuartweg':[52.3220,4.9700],'Ganzenhoef':[52.3158,4.9770],'Kraaiennest':[52.3083,4.9777],'Gaasperplas':[52.3010,4.9860],'Station Zuid':[52.3391,4.8709],'Station RAI':[52.3388,4.9009],'Overamstel':[52.3367,4.9144],'Amstelveenseweg':[52.3437,4.8530],'Rokin':[52.3702,4.8933],'Vijzelgracht':[52.3612,4.8918],'De Pijp':[52.3555,4.8940],'Europaplein':[52.3463,4.8967],'Noord':[52.4039,4.9343],'Noorderpark':[52.3897,4.9187],'Isolatorweg':[52.3935,4.8445],'Station Sloterdijk':[52.3890,4.8372],'De Vlugtlaan':[52.3787,4.8368],'Jan van Galenstraat':[52.3783,4.8498],'Postjesweg':[52.3706,4.8485],'Lelylaan':[52.3578,4.8333],'Heemstedestraat':[52.3541,4.8360],'Henk Sneevlietweg':[52.3510,4.8423],'Schiphol Airport':[52.3095,4.7620],'Weesp':[52.3070,5.0420]};
 let GEO=null,GERR='',WMAP=null,UMARK=null,LASTLL=null;
 const WT={left:'a la izquierda',right:'a la derecha','slight left':'ligeramente a la izquierda','slight right':'ligeramente a la derecha','sharp left':'muy cerrado a la izquierda','sharp right':'muy cerrado a la derecha',uturn:'dando la vuelta'};
-function stepEs(s){const m=s.maneuver,nm=s.name?' por '+s.name:'';let t;
- if(m.type==='depart')t='Salid'+nm;else if(m.type==='arrive')t='Habéis llegado';
- else if(m.type==='roundabout'||m.type==='rotary')t='En la rotonda, salida '+(m.exit||'')+nm;
- else if(m.modifier)t=(m.modifier==='straight'?'Seguid recto':'Girad '+(WT[m.modifier]||m.modifier))+nm;else t='Seguid'+nm;
- return t+' · '+Math.round(s.distance)+' m'}
+const ARW={left:'↰',right:'↱','slight left':'↖','slight right':'↗','sharp left':'↩','sharp right':'↪',uturn:'↶',straight:'↑'};
+function arrowOf(s){const m=s.maneuver;if(m.type==='arrive')return'🏁';if(m.type==='roundabout'||m.type==='rotary')return'↻';return ARW[m.modifier]||'↑'}
+function stepTxt(s){const m=s.maneuver,nm=s.name?' por '+s.name:'';
+ if(m.type==='depart')return'Salid'+nm;if(m.type==='arrive')return'Habéis llegado a vuestro destino';
+ if(m.type==='roundabout'||m.type==='rotary')return'En la rotonda, tomad la salida '+(m.exit||'')+nm;
+ if(m.modifier)return(m.modifier==='straight'?'Seguid recto':'Girad '+(WT[m.modifier]||m.modifier))+nm;return'Seguid'+nm}
+function stepEs(s){return stepTxt(s)+' · '+Math.round(s.distance)+' m'}
 function nearest(ll){let n=null,d=1e9;for(const k in XY){const x=dist(ll[0],ll[1],XY[k][0],XY[k][1]);if(x<d){d=x;n=k}}return{n,d}}
 async function smart(){const out=$('out');const B=resolve($('to').value);
  if(!B){out.innerHTML='<div class="card">Poned primero el destino en "Hasta".</div>';return}
@@ -213,21 +215,73 @@ async function smart(){const out=$('out');const B=resolve($('to').value);
   else{CUR={A:A2,B:B2};render(A2,B2,r);const o=document.createElement('div');o.className='m';o.style.margin='0 0 10px';o.textContent='Andando serían ~'+walkMin+' min, así que compensa el transporte.';out.prepend(o)}
  }catch(e){out.innerHTML='<div class="card">No he podido calcularlo (¿sin internet?). Probad con Google Maps.</div>'}}
 async function geoq(q){const m=/^(-?\d+\.\d+),(-?\d+\.\d+)$/.exec(q);if(m)return[parseFloat(m[1]),parseFloat(m[2])];const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q));const j=await r.json();if(!j[0])throw new Error('lugar');return[parseFloat(j[0].lat),parseFloat(j[0].lon)]}
+let NAV=null,NUI=null;
+function dseg(p,a,b){const k=Math.cos(p[0]*Math.PI/180),R=111320,px=(p[1]-a[1])*k*R,py=(p[0]-a[0])*R,bx=(b[1]-a[1])*k*R,by=(b[0]-a[0])*R,l=bx*bx+by*by;let t=l?(px*bx+py*by)/l:0;t=Math.max(0,Math.min(1,t));const dx=px-t*bx,dy=py-t*by;return Math.sqrt(dx*dx+dy*dy)}
+function offRoute(ll,line){let m=1e9;for(let i=0;i<line.length-1;i++){const d=dseg(ll,line[i],line[i+1]);if(d<m)m=d}return m}
+function bearing(a,b){return Math.atan2((b[1]-a[1])*Math.cos(a[0]*Math.PI/180),b[0]-a[0])*180/Math.PI}
+function fmtD(d){return d>=1000?(d/1000).toFixed(1)+' km':(d>100?Math.round(d/10)*10:Math.round(d/5)*5)+' m'}
+function say(t){try{if(NAV&&NAV.voice&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(t);u.lang='es-ES';speechSynthesis.cancel();speechSynthesis.speak(u)}}catch(e){}try{navigator.vibrate&&navigator.vibrate(150)}catch(e){}}
+async function navRoute(a,b){const rr=await fetch('https://router.project-osrm.org/route/v1/foot/'+a[1]+','+a[0]+';'+b[1]+','+b[0]+'?overview=full&geometries=geojson&steps=true');const j=await rr.json();if(!j.routes||!j.routes[0])throw new Error('ruta');return j.routes[0]}
+function navClose(){try{if(window.speechSynthesis)speechSynthesis.cancel()}catch(e){}if(NUI){try{NUI.map.remove()}catch(e){}NUI.root.remove()}NAV=null;NUI=null}
+function navBuild(){
+ const r=document.createElement('div');r.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;z-index:2000;display:flex;flex-direction:column;background:#000';
+ const top=document.createElement('div');top.style.cssText='background:#1c1c1e;color:#fff;padding:calc(12px + env(safe-area-inset-top)) 14px 12px;display:flex;gap:14px;align-items:center';
+ const ar=document.createElement('div');ar.style.cssText='font-size:60px;line-height:1;width:70px;text-align:center';
+ const tx=document.createElement('div');tx.style.cssText='flex:1;min-width:0';
+ const d=document.createElement('div');d.style.cssText='font-size:34px;font-weight:800';
+ const i=document.createElement('div');i.style.cssText='font-size:18px;opacity:.92';
+ tx.append(d,i);top.append(ar,tx);
+ const mp=document.createElement('div');mp.style.cssText='flex:1;min-height:0';
+ const bt=document.createElement('div');bt.style.cssText='background:#1c1c1e;color:#fff;padding:10px 12px calc(10px + env(safe-area-inset-bottom))';
+ const inf=document.createElement('div');inf.style.cssText='font-size:15px;margin-bottom:8px;text-align:center';
+ const bs=document.createElement('div');bs.style.cssText='display:flex;gap:8px';
+ const mk=(t,f,bg)=>{const b=document.createElement('button');b.textContent=t;b.style.cssText='flex:1;padding:12px 6px;background:'+(bg||'#3a3a3c')+';color:#fff';b.onclick=f;return b};
+ const ex=mk('Salir',navClose,'#d93025');
+ const vo=mk('🔊',()=>{NAV.voice=!NAV.voice;vo.textContent=NAV.voice?'🔊':'🔇';if(!NAV.voice&&window.speechSynthesis)speechSynthesis.cancel()});
+ const ce=mk('◎ Centrar',()=>{NAV.follow=true;if(NAV.last)NUI.map.setView(NAV.last,18)});
+ const ap=document.createElement('a');ap.textContent='Apple Maps';ap.target='_blank';ap.style.cssText='flex:1;padding:12px 6px;background:#1f6fd1;color:#fff;text-align:center;border-radius:12px;font-weight:700;text-decoration:none';
+ bs.append(ex,vo,ce,ap);bt.append(inf,bs);r.append(top,mp,bt);document.body.append(r);
+ const map=L.map(mp,{zoomControl:false});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+ const ic=L.divIcon({className:'',html:'<div style="width:30px;height:30px;border-radius:50%;background:#1f6fd1;border:3px solid #fff;box-shadow:0 0 6px #0008;color:#fff;font-size:16px;line-height:24px;text-align:center">▲</div>',iconSize:[30,30],iconAnchor:[15,15]});
+ NUI={root:r,map,ar,d,i,inf,ap,vo,mk:null,rl:null,dm:null,ic};
+ map.on('dragstart',()=>{if(NAV)NAV.follow=false})}
+function navApply(R,first){const S=R.legs[0].steps,line=R.geometry.coordinates.map(c=>[c[1],c[0]]);
+ NAV.R=R;NAV.steps=S;NAV.line=line;NAV.ni=Math.min(1,S.length-1);NAV.said={};NAV.first=true;
+ if(NUI.rl)NUI.rl.remove();NUI.rl=L.polyline(line,{color:'#1f6fd1',weight:7,opacity:.85}).addTo(NUI.map);
+ if(first){if(NUI.dm)NUI.dm.remove();NUI.dm=L.circleMarker(NAV.b,{radius:9,color:'#fff',weight:3,fillColor:'#e8402a',fillOpacity:1}).addTo(NUI.map);NUI.map.fitBounds(NUI.rl.getBounds(),{padding:[30,30]})}}
+function navOpen(a,b,label,R){navClose();navBuild();NAV={a,b,label,voice:true,follow:true,off:0,busy:false,last:null,h:0,done:false};
+ navApply(R,true);setTimeout(()=>{NUI.map.invalidateSize();navUpdate(LASTLL||a,null,0,true)},150)}
+function navUpdate(ll,hd,acc,init){if(!NAV||!NUI||NAV.done)return;
+ if(hd!=null&&!isNaN(hd))NAV.h=hd;else if(NAV.last&&dist(ll[0],ll[1],NAV.last[0],NAV.last[1])>4)NAV.h=(bearing(NAV.last,ll)+360)%360;
+ NAV.last=ll;
+ if(!NUI.mk)NUI.mk=L.marker(ll,{icon:NUI.ic,interactive:false}).addTo(NUI.map);else NUI.mk.setLatLng(ll);
+ const el=NUI.mk.getElement();if(el&&el.firstChild)el.firstChild.style.transform='rotate('+NAV.h+'deg)';
+ if(NAV.follow&&!init)NUI.map.setView(ll,18,{animate:true});
+ NUI.ap.href='https://maps.apple.com/?saddr='+ll[0]+','+ll[1]+'&daddr='+NAV.b[0]+','+NAV.b[1]+'&dirflg=w';
+ const S=NAV.steps,n=S.length,loc=k=>[S[k].maneuver.location[1],S[k].maneuver.location[0]];
+ while(NAV.ni<n-1&&dist(ll[0],ll[1],loc(NAV.ni)[0],loc(NAV.ni)[1])<20)NAV.ni++;
+ const s=S[NAV.ni],d=dist(ll[0],ll[1],loc(NAV.ni)[0],loc(NAV.ni)[1]);
+ if(s.maneuver.type==='arrive'&&d<25){NAV.done=true;NUI.ar.textContent='🏁';NUI.d.textContent='Llegada';NUI.i.textContent='Habéis llegado a '+NAV.label.replace(/^Hasta /,'');NUI.inf.textContent='';say('Habéis llegado a vuestro destino');return}
+ let rem=d;for(let k=NAV.ni;k<n;k++)rem+=S[k].distance;
+ NUI.ar.textContent=arrowOf(s);NUI.d.textContent=fmtD(d);NUI.i.textContent=stepTxt(s);
+ NUI.inf.textContent=fmtD(rem)+' · ~'+Math.max(1,Math.round(rem/80))+' min · '+NAV.label+(acc>60?' · GPS débil':'');
+ const t=stepTxt(s),tl=t.charAt(0).toLowerCase()+t.slice(1);
+ if((d<=250||NAV.first)&&!NAV.said[NAV.ni+'a']){NAV.said[NAV.ni+'a']=1;NAV.first=false;say('En '+fmtD(d)+', '+tl)}
+ else if(d<=50&&!NAV.said[NAV.ni+'b']){NAV.said[NAV.ni+'b']=1;say(t)}
+ if(!init&&(!acc||acc<60)&&offRoute(ll,NAV.line)>45){NAV.off++}else NAV.off=0;
+ if(NAV.off>=3&&!NAV.busy){NAV.busy=true;NUI.i.textContent='Recalculando ruta...';
+  navRoute(ll,NAV.b).then(R=>{if(NAV)navApply(R,false)}).catch(()=>{}).finally(()=>{if(NAV){NAV.busy=false;NAV.off=0}})}}
 async function walkMap(from,to,label){const box=$('walkbox');box.textContent='';const info=document.createElement('div');info.className='m';info.textContent='Calculando ruta andando...';box.append(info);
  try{if(typeof L==='undefined')throw new Error('mapa');const a=from.ll||await geoq(from.q),b=to.ll||await geoq(to.q);
-  const rr=await fetch('https://router.project-osrm.org/route/v1/foot/'+a[1]+','+a[0]+';'+b[1]+','+b[0]+'?overview=full&geometries=geojson&steps=true');const j=await rr.json();
-  if(!j.routes||!j.routes[0])throw new Error('ruta');const R0=j.routes[0];box.textContent='';
+  const R0=await navRoute(a,b);box.textContent='';
   const h=document.createElement('div');h.className='t';h.textContent='🚶 '+label+' · '+Math.round(R0.distance)+' m · ~'+Math.max(1,Math.round(R0.duration/60))+' min';box.append(h);
-  const md=document.createElement('div');md.style.cssText='height:320px;border-radius:14px;margin:8px 0;overflow:hidden';box.append(md);
-  if(WMAP){WMAP.remove();WMAP=null}
-  WMAP=L.map(md);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(WMAP);
-  const line=L.geoJSON(R0.geometry,{style:{color:'#e8402a',weight:6}}).addTo(WMAP);WMAP.fitBounds(line.getBounds(),{padding:[20,20]});
-  L.circleMarker(b,{radius:9,color:'#fff',weight:3,fillColor:'#e8402a',fillOpacity:1}).addTo(WMAP);
-  UMARK=L.circleMarker(LASTLL||a,{radius:8,color:'#fff',weight:3,fillColor:'#1f6fd1',fillOpacity:1}).addTo(WMAP);
-  const ol=document.createElement('ol');ol.style.cssText='padding-left:20px;margin:8px 0';R0.legs[0].steps.forEach(s=>{const li=document.createElement('li');li.textContent=stepEs(s);ol.append(li)});box.append(ol)
+  const g=document.createElement('button');g.className='go';g.textContent='🧭 Abrir navegación GPS';g.onclick=()=>navOpen(a,b,label,R0);box.append(g);
+  const ol=document.createElement('ol');ol.style.cssText='padding-left:20px;margin:8px 0';R0.legs[0].steps.forEach(s=>{const li=document.createElement('li');li.textContent=stepEs(s);ol.append(li)});box.append(ol);
+  if(GEO===null)startGeo();
+  navOpen(a,b,label,R0)
  }catch(e){info.textContent='No he podido dibujar el mapa aquí: hace falta la versión alojada con internet. Usad los botones de Google o Apple Maps.'}}
 function dist(a,b,c,d){const R=6371000,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r*Math.cos(a*r);return Math.sqrt(x*x+y*y)*R}
-function onGeo(p){const la=p.coords.latitude,lo=p.coords.longitude;LASTLL=[la,lo];if(UMARK&&WMAP){UMARK.setLatLng(LASTLL)}let best=null,bd=1e9;
+function onGeo(p){const la=p.coords.latitude,lo=p.coords.longitude;LASTLL=[la,lo];if(NAV)navUpdate(LASTLL,p.coords.heading,p.coords.accuracy);let best=null,bd=1e9;
  for(const n in XY){const d=dist(la,lo,XY[n][0],XY[n][1]);if(d<bd){bd=d;best=n}}
  GERR='';if(bd<=450){LIVE={station:best,ts:Date.now(),note:'GPS del móvil · a ~'+Math.round(bd)+' m'+(p.coords.accuracy>150?' · señal débil':'')};followLive()}
  else{LIVE={station:'',ts:Date.now(),near:best,nd:Math.round(bd)}}
