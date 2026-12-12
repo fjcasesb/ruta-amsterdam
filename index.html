@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ruta Ámsterdam</title>
+<meta name="claude:search" content="Planificador de rutas para moverse por Ámsterdam en metro, tren y bus. Se escribe el origen y el destino y da los pasos con línea, dirección y parada de bajada, más un modo viaje que avisa antes de bajar. Estilo app móvil oscura con colores por línea; parecido a 9292 o GVB.">
+<style>
+:root{--bg:#f4f1ea;--card:#fffdf8;--ink:#17202a;--mute:#6b7280;--line:#e4dfd3;--acc:#e8402a;--ok:#1f9d55;--warn:#f59e0b;--bad:#dc2626;--shadow:0 6px 24px rgba(23,32,42,.08)}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1319;--card:#161d26;--ink:#eef2f6;--mute:#93a1b1;--line:#243040;--acc:#ff6a4d;--shadow:0 6px 24px rgba(0,0,0,.4)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-text-size-adjust:100%}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:560px;margin:0 auto;padding:16px 14px 80px}
+header{display:flex;align-items:center;gap:10px;margin:6px 0 14px}
+.xxx{font-weight:900;letter-spacing:-2px;color:var(--acc);font-size:22px}
+h1{font-size:22px;margin:0;letter-spacing:-.4px}
+.sub{color:var(--mute);font-size:13px;margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:var(--shadow);margin-bottom:12px}
+.warn{border-left:5px solid var(--warn);font-size:14px}
+.warn b{display:block;margin-bottom:2px}
+label{display:block;font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.6px;margin:0 0 4px}
+.row{display:flex;gap:8px;align-items:flex-end}
+.row>div{flex:1;min-width:0}
+input{width:100%;font:inherit;padding:12px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);outline:none}
+input:focus{border-color:var(--acc)}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:12px 14px;background:var(--ink);color:var(--bg);font-weight:700}
+button.sec{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+button.go{background:var(--acc);color:#fff;width:100%;margin-top:10px;font-size:17px;padding:14px}
+.swap{padding:12px 10px;flex:0 0 auto}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1.5px solid var(--line);background:transparent;color:var(--ink);padding:7px 11px;border-radius:999px;font-size:13px;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.pill{display:inline-block;color:#fff;font-weight:800;font-size:12px;padding:3px 8px;border-radius:7px;white-space:nowrap}
+.off{opacity:.45;text-decoration:line-through}
+</style>
+<div class="wrap">
+<header><span class="xxx">XXX</span><div><h1>Ruta Ámsterdam</h1><p class="sub">Metro, tren y bus · red actual con obras</p></div></header>
+<div class="card warn"><b>Obras hasta el 13 dic</b>El <span class="pill off" style="background:#c0392b">M53</span> no circula. El <span class="pill" style="background:#1f9d55">M50</span> llega hasta Gaasperplas desde Amstelveenseweg y el <span class="pill" style="background:#f28c00">M51</span> acaba en Henk Sneevlietweg, con bus 71 hasta Amstelveenseweg.</div>
+<div class="card">
+<div class="row"><div><label for="from">Desde</label><input id="from" list="places" placeholder="Estación o lugar" autocomplete="off"></div>
+<button class="sec swap" id="swap" aria-label="Intercambiar">⇅</button></div>
+<div style="height:8px"></div>
+<label for="to">Hasta</label><input id="to" list="places" placeholder="¿A dónde vais?" autocomplete="off">
+<datalist id="places"></datalist>
+<div class="chips" id="chipsTo"></div>
+<button class="go" id="go">Buscar ruta</button>
+</div>
+<div class="card" id="live" style="display:none"></div>
+<div id="out"></div>
+<div class="card"><label>Líneas</label><div class="legend" id="legend"></div></div>
+<p class="sub" style="text-align:center;margin-top:18px">Horarios y paradas orientativos, sacados de los carteles del GVB y de webs públicas.<br>Para la hora real, abrid Google Maps o 9292 con los botones de la ruta.</p>
+</div>
+<style>
+.step{display:flex;gap:12px;position:relative;padding-bottom:14px}
+.rail{flex:0 0 22px;display:flex;flex-direction:column;align-items:center}
+.dot{width:16px;height:16px;border-radius:50%;border:4px solid var(--c,#888);background:var(--card);flex:0 0 auto;margin-top:3px}
+.bar{flex:1;width:6px;background:var(--c,#888);border-radius:3px;margin:2px 0;min-height:20px}
+.walk .bar{background:repeating-linear-gradient(var(--mute) 0 5px,transparent 5px 10px);width:3px}
+.body{flex:1;min-width:0}
+.t{font-weight:800;font-size:17px}
+.m{color:var(--mute);font-size:14px}
+.stops{font-size:13px;color:var(--mute);margin-top:4px}
+.tot{display:flex;gap:10px;align-items:baseline;margin-bottom:10px}
+.tot b{font-size:28px;letter-spacing:-1px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.btns a{text-decoration:none;font-size:13px;font-weight:700;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line);color:var(--ink)}
+.trip{position:sticky;top:8px;z-index:5}
+.big{border-radius:18px;padding:18px;color:#fff;margin-bottom:12px;background:var(--c,#334155)}
+.big .k{font-size:12px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;opacity:.85}
+.big .h{font-size:26px;font-weight:900;line-height:1.15;margin:4px 0}
+.big.al{background:var(--warn);color:#1b1305}
+.big.de{background:var(--bad);animation:pulse 1s infinite}
+@keyframes pulse{50%{filter:brightness(1.25)}}
+.list{list-style:none;margin:8px 0 0;padding:0}
+.list li{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:10px;font-size:15px}
+.list li.cur{background:var(--bg);font-weight:800}
+.list li.here .d{background:var(--c)}
+.list li.dst{font-weight:800}
+.d{width:12px;height:12px;border-radius:50%;border:3px solid var(--c);flex:0 0 auto;background:var(--card)}
+.list li.past{opacity:.4}
+</style>
+<script>
+const LINES=[
+{id:'M50',name:'Metro 50',color:'#1f9d55',kind:'metro',stops:['Amstelveenseweg','Station Zuid','Station RAI','Overamstel','Van der Madeweg','Venserpolder','Diemen Zuid','Verrijn Stuartweg','Ganzenhoef','Kraaiennest','Gaasperplas'],dir:['Amstelveenseweg','Gaasperplas'],cost:2},
+{id:'M51',name:'Metro 51',color:'#f28c00',kind:'metro',stops:['Isolatorweg','Station Sloterdijk','De Vlugtlaan','Jan van Galenstraat','Postjesweg','Lelylaan','Heemstedestraat','Henk Sneevlietweg'],dir:['Isolatorweg','Henk Sneevlietweg'],cost:2},
+{id:'M52',name:'Metro 52',color:'#1f6fd1',kind:'metro',stops:['Noord','Noorderpark','Centraal Station','Rokin','Vijzelgracht','De Pijp','Europaplein','Station Zuid'],dir:['Noord','Station Zuid'],cost:2},
+{id:'M54',name:'Metro 54',color:'#d4a500',kind:'metro',stops:['Centraal Station','Nieuwmarkt','Waterlooplein','Weesperplein','Wibautstraat','Amstel','Spaklerweg','Van der Madeweg','Duivendrecht','Strandvliet','Bijlmer ArenA','Bullewijk','Holendrecht','Reigersbos','Gein'],dir:['Centraal Station','Gein'],cost:2},
+{id:'NS',name:'Tren Sprinter',color:'#0a3d91',kind:'tren',stops:['Schiphol Airport','Station Zuid','Station RAI','Duivendrecht','Diemen Zuid','Weesp'],dir:['Schiphol (Leiden o Den Haag)','Weesp (Lelystad o Utrecht)'],cost:3},
+{id:'B71',name:'Bus 71',color:'#6b7280',kind:'bus',stops:['Amstelveenseweg','Louweshoek','Ottho Heldringsstraat','Henk Sneevlietweg'],dir:['Amstelveenseweg','Henk Sneevlietweg'],cost:3}
+];
+const PLACES=[
+{n:'Hostel VIA Amsterdam',q:'VIA Amsterdam Diemerhof 20 Diemen',opts:[['Diemen Zuid',8],['Venserpolder',8]],chip:'Hostel'},
+{n:'Coffeeshop Siberië',q:'Brouwersgracht 11 Amsterdam',opts:[['Centraal Station',12]],chip:'Siberië'},
+{n:'Casa de Ana Frank',q:'Prinsengracht 263 Amsterdam',opts:[['Centraal Station',20]],chip:'Ana Frank'},
+{n:'Monk Bouldergym',q:'Monk Bouldergym Amsterdam Aambeeldstraat 26',opts:[['Centraal Station',0]],note:'Desde Centraal, ferry por el lado del agua; el embarcadero exacto, mirarlo en Maps.',chip:'Monk'},
+{n:'RADION (Louwesweg 1)',q:'RADION Louwesweg 1 Amsterdam',opts:[['Louweshoek',6]],note:'Parada orientativa del bus 71; comprobad la ruta en Maps.',chip:'RADION'},
+{n:'CABINET Centrale Markthal',q:'Centrale Markthal Jan van Galenstraat 6 Amsterdam',opts:[['Jan van Galenstraat',5]],chip:'CABINET'},
+{n:'NDSM',q:'NDSM Amsterdam',opts:[['Centraal Station',0]],note:'Ferry desde la parte trasera de Centraal.',chip:'NDSM'},
+{n:'Aeropuerto Schiphol',q:'Schiphol Airport',opts:[['Schiphol Airport',0]],chip:'Schiphol'}
+];
+const ADJ={};const LBY={};LINES.forEach(l=>{LBY[l.id]=l;l.stops.forEach((s,i)=>{ADJ[s]=ADJ[s]||[];if(i<l.stops.length-1){ADJ[s].push({to:l.stops[i+1],line:l.id,cost:l.cost});ADJ[l.stops[i+1]]=ADJ[l.stops[i+1]]||[];ADJ[l.stops[i+1]].push({to:s,line:l.id,cost:l.cost});}})});
+// el bus 71 solo enlaza en sus extremos con M50 y M51 gracias a los nodos compartidos
+const $=id=>document.getElementById(id);
+function norm(s){return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
+const NODES=Object.keys(ADJ);
+function resolve(txt){const t=norm(txt);if(!t)return null;
+ let p=PLACES.find(p=>norm(p.n)===t||norm(p.chip)===t);if(p)return{label:p.n,q:p.q,opts:p.opts,note:p.note};
+ let n=NODES.find(x=>norm(x)===t);if(n)return{label:n,q:n+' Amsterdam',opts:[[n,0]]};
+ p=PLACES.find(p=>norm(p.n).includes(t)||norm(p.chip).includes(t));if(p)return{label:p.n,q:p.q,opts:p.opts,note:p.note};
+ n=NODES.find(x=>norm(x).includes(t));if(n)return{label:n,q:n+' Amsterdam',opts:[[n,0]]};return null}
+function dijk(start){const dist={},prev={},done={};const k0=start+'|-';dist[k0]=0;
+ while(true){let best=null,bd=1e9;for(const k in dist){if(!done[k]&&dist[k]<bd){bd=dist[k];best=k}}
+  if(!best)break;done[best]=1;const[node,pl]=best.split('|');
+  for(const e of ADJ[node]||[]){const pen=(pl!=='-'&&pl!==e.line)?5:0;const nk=e.to+'|'+e.line,nd=bd+e.cost+pen;
+   if(dist[nk]===undefined||nd<dist[nk]){dist[nk]=nd;prev[nk]={k:best,from:node,to:e.to,line:e.line}}}}
+ return{dist,prev}}
+function plan(A,B){let best=null;
+ for(const[sn,sw]of A.opts){const{dist,prev}=dijk(sn);
+  for(const[en,ew]of B.opts){let bk=null,bd=1e9;for(const k in dist){if(k.split('|')[0]===en&&dist[k]<bd){bd=dist[k];bk=k}}
+   if(bk===null)continue;const tot=sw+bd+ew;if(!best||tot<best.tot){const edges=[];let k=bk;while(prev[k]){edges.unshift(prev[k]);k=prev[k].k}
+    best={tot,sw,ew,sn,en,edges}}}}
+ if(!best)return null;const segs=[];
+ for(const e of best.edges){const s=segs[segs.length-1];if(s&&s.line===e.line)s.stops.push(e.to);else segs.push({line:e.line,stops:[e.from,e.to]})}
+ segs.forEach(s=>{const L=LBY[s.line];const fwd=L.stops.indexOf(s.stops[1])>L.stops.indexOf(s.stops[0]);s.toward=fwd?L.dir[1]:L.dir[0]});
+ return{...best,segs}}
+</script>
+<script>
+let CUR=null,TRIP=null;
+function pill(id){const L=LBY[id];return `<span class="pill" style="background:${L.color}">${L.id==='NS'?'TREN':L.id==='B71'?'BUS 71':id}</span>`}
+function ext(A,B){const o=encodeURIComponent(A.q),d=encodeURIComponent(B.q);
+ return `<div class="btns"><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${d}&travelmode=transit">Google Maps</a><a target="_blank" rel="noopener" href="https://maps.apple.com/?saddr=${o}&daddr=${d}&dirflg=r">Apple Maps</a><a target="_blank" rel="noopener" href="https://9292.nl/en">9292</a></div>`}
+function render(A,B,r){const out=$('out');
+ if(!r){out.innerHTML=`<div class="card">No encuentro ruta entre esos dos sitios con la red cargada. Probad en Google Maps.${ext(A,B)}</div>`;return}
+ let h=`<div class="card"><div class="tot"><b>~${r.tot} min</b><span class="m">${esc(A.label)} → ${esc(B.label)}</span></div>`;
+ if(r.sw>0)h+=stepWalk(`Andad ~${r.sw} min hasta la estación`,r.sn);
+ r.segs.forEach((s,i)=>{const L=LBY[s.line],n=s.stops.length-1;
+  h+=`<div class="step" style="--c:${L.color}"><div class="rail"><div class="dot"></div><div class="bar"></div></div><div class="body"><div class="t">${pill(s.line)} dirección ${esc(s.toward)}</div><div class="m">Subid en <b>${esc(s.stops[0])}</b> y bajad en <b>${esc(s.stops[s.stops.length-1])}</b> (${n} ${n===1?'parada':'paradas'})</div><div class="stops">${s.stops.slice(1,-1).map(esc).join(' · ')||'Sin paradas intermedias'}</div></div></div>`;
+  if(i<r.segs.length-1)h+=`<div class="m" style="margin:-4px 0 12px 34px">Cambio de línea en ${esc(s.stops[s.stops.length-1])}</div>`});
+ h+=r.ew>0?stepWalk(`Andad ~${r.ew} min hasta ${esc(B.label)}`,r.en,true):'';
+ if(B.note)h+=`<div class="m" style="margin:6px 0">ℹ️ ${esc(B.note)}</div>`;
+ h+=`<div class="m" style="margin-top:8px">Pagad con tarjeta o móvil al entrar y al salir (metro, tren y bus).</div>`;
+ h+=`<button class="go" id="start">Empezar viaje</button>${ext(A,B)}</div>`;
+ out.innerHTML=h;$('start').onclick=()=>startTrip(r,A,B)}
+function stepWalk(t,node,last){return `<div class="step walk" style="--c:#888"><div class="rail"><div class="dot" style="border-style:dashed"></div>${last?'':'<div class="bar"></div>'}</div><div class="body"><div class="t" style="font-size:15px">🚶 ${t}</div></div></div>`}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function search(){const A=resolve($('from').value),B=resolve($('to').value);
+ if(!A||!B){$('out').innerHTML=`<div class="card">Elegid origen y destino de la lista (estaciones, hostel, Monk, RADION...).</div>`;return}
+ if(A.label===B.label){$('out').innerHTML=`<div class="card">El origen y el destino son el mismo sitio.</div>`;return}
+ TRIP=null;CUR={A,B};render(A,B,plan(A,B))}
+</script>
+<script>
+let AC=null;
+function alertNow(level){try{if(navigator.vibrate)navigator.vibrate(level===2?[300,150,300,150,600]:[250])}catch(e){}
+ try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.connect(g);g.connect(AC.destination);o.frequency.value=level===2?880:560;g.gain.value=.12;o.start();o.stop(AC.currentTime+(level===2?.5:.25))}catch(e){}}
+function startTrip(r,A,B){TRIP={r,A,B,si:0,pi:0};drawTrip()}
+function drawTrip(){const T=TRIP;if(!T)return;const out=$('out');
+ if(T.si>=T.r.segs.length){const tail=T.r.ew>0?`Ahora, ~${T.r.ew} min andando hasta ${esc(T.B.label)}.`:'';out.innerHTML=`<div class="card trip"><div class="big" style="--c:#1f9d55"><div class="k">Fin del recorrido</div><div class="h">Habéis llegado a ${esc(T.r.en)}</div><div>${tail}</div></div><button class="sec go" id="end" style="background:transparent;color:inherit;border:1.5px solid var(--line)">Volver a la ruta</button></div>`;$('end').onclick=()=>{TRIP=null;render(T.A,T.B,T.r)};return}
+ const s=T.r.segs[T.si],L=LBY[s.line],left=s.stops.length-1-T.pi;
+ let cls='',head='Siguiente: ',msg='';
+ if(left===0){cls='de';head='¡BAJAD AHORA!';msg=`Estáis en ${esc(s.stops[T.pi])}`}else if(left===1){cls='al';head='Próxima parada: bajad';msg=esc(s.stops[s.stops.length-1])}else{head=`${L.name} → ${esc(s.toward)}`;msg=`Quedan ${left} paradas hasta ${esc(s.stops[s.stops.length-1])}`}
+ let h=`<div class="card trip"><div class="big ${cls}" style="--c:${L.color}"><div class="k">Modo viaje · tramo ${T.si+1} de ${T.r.segs.length}</div><div class="h">${head}</div><div>${msg}</div></div>`;
+ h+=`<ul class="list" style="--c:${L.color}">`+s.stops.map((n,i)=>{const c=i<T.pi?'past':i===T.pi?'cur here':i===s.stops.length-1?'dst':'';return `<li class="${c}"><span class="d"></span>${esc(n)}${i===T.pi?' · estáis aquí':''}${i===s.stops.length-1?' · bajada':''}</li>`}).join('')+`</ul>`;
+ h+=`<div class="row" style="margin-top:12px"><button class="go" id="nx" style="margin:0">${left===0?'Ya he bajado':'Hemos llegado a la siguiente parada'}</button></div><div class="btns"><button class="sec" id="ex">Salir del modo viaje</button></div><div class="m" style="margin-top:8px">Pulsad cada vez que el tren pare en una estación. No sé dónde estáis solo; si os perdéis, decídmelo en el chat.</div></div>`;
+ out.innerHTML=h;
+ $('nx').onclick=()=>{if(left===0){T.si++;T.pi=0}else T.pi++;const ns=T.r.segs[T.si];if(ns){const l2=ns.stops.length-1-T.pi;if(l2===0)alertNow(2);else if(l2===1)alertNow(1)}drawTrip();window.scrollTo({top:0,behavior:'smooth'})};
+ $('ex').onclick=()=>{TRIP=null;render(T.A,T.B,T.r)}}
+</script>
+<script>
+(function init(){
+ const dl=$('places');dl.innerHTML=PLACES.map(p=>`<option value="${esc(p.n)}">`).join('')+NODES.slice().sort().map(n=>`<option value="${esc(n)}">`).join('');
+ $('chipsTo').innerHTML=PLACES.map(p=>`<button class="chip" data-v="${esc(p.n)}">${esc(p.chip)}</button>`).join('');
+ $('chipsTo').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;$('to').value=b.dataset.v;if($('from').value)search()};
+ $('legend').innerHTML=LINES.map(l=>`<span>${pill(l.id)} <span class="m">${l.kind==='metro'?l.name:l.name}</span></span>`).join('')+`<span><span class="pill off" style="background:#c0392b">M53</span> <span class="m">sin servicio</span></span>`;
+ $('go').onclick=search;$('swap').onclick=()=>{const a=$('from').value;$('from').value=$('to').value;$('to').value=a};
+ ['from','to'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter')search()}));
+})();
+let LIVE=null;
+const XY={'Centraal Station':[52.3791,4.9003],'Nieuwmarkt':[52.3724,4.9009],'Waterlooplein':[52.3668,4.9023],'Weesperplein':[52.3627,4.9078],'Wibautstraat':[52.3566,4.9097],'Amstel':[52.3466,4.9177],'Spaklerweg':[52.3381,4.9179],'Van der Madeweg':[52.3298,4.9303],'Duivendrecht':[52.3310,4.9370],'Strandvliet':[52.3189,4.9393],'Bijlmer ArenA':[52.3123,4.9470],'Bullewijk':[52.3035,4.9475],'Holendrecht':[52.2918,4.9570],'Reigersbos':[52.2870,4.9690],'Gein':[52.3000,4.9890],'Venserpolder':[52.3275,4.9453],'Diemen Zuid':[52.3248,4.9605],'Verrijn Stuartweg':[52.3220,4.9700],'Ganzenhoef':[52.3158,4.9770],'Kraaiennest':[52.3083,4.9777],'Gaasperplas':[52.3010,4.9860],'Station Zuid':[52.3391,4.8709],'Station RAI':[52.3388,4.9009],'Overamstel':[52.3367,4.9144],'Amstelveenseweg':[52.3437,4.8530],'Rokin':[52.3702,4.8933],'Vijzelgracht':[52.3612,4.8918],'De Pijp':[52.3555,4.8940],'Europaplein':[52.3463,4.8967],'Noord':[52.4039,4.9343],'Noorderpark':[52.3897,4.9187],'Isolatorweg':[52.3935,4.8445],'Station Sloterdijk':[52.3890,4.8372],'De Vlugtlaan':[52.3787,4.8368],'Jan van Galenstraat':[52.3783,4.8498],'Postjesweg':[52.3706,4.8485],'Lelylaan':[52.3578,4.8333],'Heemstedestraat':[52.3541,4.8360],'Henk Sneevlietweg':[52.3510,4.8423],'Schiphol Airport':[52.3095,4.7620],'Weesp':[52.3070,5.0420]};
+let GEO=null,GERR='';
+function dist(a,b,c,d){const R=6371000,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r*Math.cos(a*r);return Math.sqrt(x*x+y*y)*R}
+function onGeo(p){const la=p.coords.latitude,lo=p.coords.longitude;let best=null,bd=1e9;
+ for(const n in XY){const d=dist(la,lo,XY[n][0],XY[n][1]);if(d<bd){bd=d;best=n}}
+ GERR='';if(bd<=450){LIVE={station:best,ts:Date.now(),note:'GPS del móvil · a ~'+Math.round(bd)+' m'+(p.coords.accuracy>150?' · señal débil':'')};followLive()}
+ else{LIVE={station:'',ts:Date.now(),near:best,nd:Math.round(bd)}}
+ showLive()}
+function startGeo(){if(!navigator.geolocation){GERR='Este navegador no da ubicación.';showLive();return}
+ try{GEO=navigator.geolocation.watchPosition(onGeo,e=>{GERR=e.code===1?'Permiso de ubicación denegado. Activadlo en los ajustes del navegador.':'No hay señal GPS (¿túnel?). Sigo intentándolo.';showLive()},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});GERR='Buscando señal...'}catch(e){GERR='La ubicación está bloqueada en esta página.'}
+ showLive()}
+function showLive(){const b=$('live');b.style.display='block';b.textContent='';
+ const k=document.createElement('label');k.textContent='Ubicación';b.append(k);
+ const t=document.createElement('div');t.className='t';const m=document.createElement('div');m.className='m';
+ if(LIVE&&LIVE.station){const age=LIVE.ts?Math.max(0,Math.round((Date.now()-LIVE.ts)/60000)):0;t.textContent=LIVE.station;m.textContent=(age>0?'Hace '+age+' min · ':'')+(LIVE.note||'');
+  const f=$('from');if(f&&!f.value&&NODES.indexOf(LIVE.station)>=0)f.value=LIVE.station}
+ else if(LIVE&&LIVE.near){t.textContent='Lejos de una estación';m.textContent='La más cercana: '+LIVE.near+' (~'+LIVE.nd+' m)'}
+ else{t.textContent=GEO===null?'Sin ubicación activa':'Buscando...';m.textContent=''}
+ b.append(t,m);if(GERR){const e=document.createElement('div');e.className='m';e.textContent=GERR;b.append(e)}
+ if(GEO===null){const g=document.createElement('button');g.className='go';g.style.marginTop='8px';g.textContent='📍 Activar ubicación automática';g.onclick=startGeo;b.append(g)}
+ const n=document.createElement('div');n.className='m';n.style.marginTop='6px';n.textContent='Coordenadas de estaciones aproximadas. En el túnel el GPS puede fallar.';b.append(n)}
+showLive();
+function followLive(){if(!TRIP||!LIVE||!LIVE.station)return;const R=TRIP.r;
+ for(let j=TRIP.si;j<R.segs.length;j++){const idx=R.segs[j].stops.indexOf(LIVE.station);
+  if(idx<0)continue;if(j===TRIP.si&&idx<=TRIP.pi)return;
+  TRIP.si=j;TRIP.pi=idx;const left=R.segs[j].stops.length-1-idx;if(left===0)alertNow(2);else if(left===1)alertNow(1);drawTrip();return}}
+(async function(){try{if(!window.claude||!window.claude.use)return;const db=await window.claude.use('db');if(!db)return;
+ db.doc('pos/now').onSnapshot(s=>{if(!s.exists)return;LIVE=s.data();showLive();followLive()})}catch(e){}})();
+</script>
+</body>
+</html>
