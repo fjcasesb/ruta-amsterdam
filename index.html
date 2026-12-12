@@ -195,7 +195,24 @@ function stepEs(s){const m=s.maneuver,nm=s.name?' por '+s.name:'';let t;
  else if(m.type==='roundabout'||m.type==='rotary')t='En la rotonda, salida '+(m.exit||'')+nm;
  else if(m.modifier)t=(m.modifier==='straight'?'Seguid recto':'Girad '+(WT[m.modifier]||m.modifier))+nm;else t='Seguid'+nm;
  return t+' · '+Math.round(s.distance)+' m'}
-async function geoq(q){const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q));const j=await r.json();if(!j[0])throw new Error('lugar');return[parseFloat(j[0].lat),parseFloat(j[0].lon)]}
+function nearest(ll){let n=null,d=1e9;for(const k in XY){const x=dist(ll[0],ll[1],XY[k][0],XY[k][1]);if(x<d){d=x;n=k}}return{n,d}}
+async function smart(){const out=$('out');const B=resolve($('to').value);
+ if(!B){out.innerHTML='<div class="card">Poned primero el destino en "Hasta".</div>';return}
+ if(!LASTLL){out.innerHTML='<div class="card">Activad antes la ubicación automática y esperad a que salga vuestra posición.</div>';return}
+ out.innerHTML='<div class="card">Mirando si compensa ir andando o en transporte...</div>';
+ try{const pure=B.opts.length===1&&B.opts[0][1]===0&&XY[B.opts[0][0]]&&B.q.indexOf(B.opts[0][0])===0;
+  const dl=pure?XY[B.opts[0][0]]:await geoq(B.q);
+  const d=dist(LASTLL[0],LASTLL[1],dl[0],dl[1]),walkMin=Math.round(d*1.3/80);
+  const s1=nearest(LASTLL),s2=nearest(dl);
+  const A2={label:'Mi posición',q:LASTLL[0]+','+LASTLL[1],opts:[[s1.n,Math.ceil(s1.d*1.3/80)]]};
+  const B2={label:B.label,q:B.q,opts:[[s2.n,Math.ceil(s2.d*1.3/80)]],note:B.note};
+  const r=s1.n===s2.n?null:plan(A2,B2),transit=r?r.tot+4:1e9;
+  if(walkMin<=20||walkMin<=transit){
+   out.innerHTML=`<div class="card"><div class="tot"><b>🚶 Andando</b><span class="m">~${walkMin} min hasta ${esc(B.label)}</span></div><div class="m">${transit<1e9?'En transporte serían ~'+transit+' min, no compensa.':'No hay una estación útil para este trayecto.'}</div><div id="walkbox" style="margin-top:8px"></div></div>`;
+   walkMap({ll:LASTLL},{ll:dl},'Hasta '+B.label)}
+  else{CUR={A:A2,B:B2};render(A2,B2,r);const o=document.createElement('div');o.className='m';o.style.margin='0 0 10px';o.textContent='Andando serían ~'+walkMin+' min, así que compensa el transporte.';out.prepend(o)}
+ }catch(e){out.innerHTML='<div class="card">No he podido calcularlo (¿sin internet?). Probad con Google Maps.</div>'}}
+async function geoq(q){const m=/^(-?\d+\.\d+),(-?\d+\.\d+)$/.exec(q);if(m)return[parseFloat(m[1]),parseFloat(m[2])];const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q));const j=await r.json();if(!j[0])throw new Error('lugar');return[parseFloat(j[0].lat),parseFloat(j[0].lon)]}
 async function walkMap(from,to,label){const box=$('walkbox');box.textContent='';const info=document.createElement('div');info.className='m';info.textContent='Calculando ruta andando...';box.append(info);
  try{if(typeof L==='undefined')throw new Error('mapa');const a=from.ll||await geoq(from.q),b=to.ll||await geoq(to.q);
   const rr=await fetch('https://router.project-osrm.org/route/v1/foot/'+a[1]+','+a[0]+';'+b[1]+','+b[0]+'?overview=full&geometries=geojson&steps=true');const j=await rr.json();
@@ -226,6 +243,7 @@ function showLive(){const b=$('live');b.style.display='block';b.textContent='';
  else if(LIVE&&LIVE.near){t.textContent='Lejos de una estación';m.textContent='La más cercana: '+LIVE.near+' (~'+LIVE.nd+' m)'}
  else{t.textContent=GEO===null?'Sin ubicación activa':'Buscando...';m.textContent=''}
  b.append(t,m);if(GERR){const e=document.createElement('div');e.className='m';e.textContent=GERR;b.append(e)}
+ if(GEO!==null){const s=document.createElement('button');s.className='go';s.style.marginTop='8px';s.textContent='🧭 Cómo voy desde aquí (andando o transporte)';s.onclick=smart;b.append(s)}
  if(GEO===null){const g=document.createElement('button');g.className='go';g.style.marginTop='8px';g.textContent='📍 Activar ubicación automática';g.onclick=startGeo;b.append(g)}
  const n=document.createElement('div');n.className='m';n.style.marginTop='6px';n.textContent='Coordenadas de estaciones aproximadas. En el túnel el GPS puede fallar.';b.append(n)}
 showLive();
